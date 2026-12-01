@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<title>Agenda digital</title>
+
+<!-- ================= CONFIGURACIÓ (només cal tocar aquest bloc) ================= -->
+<script>
+const CONFIG = {
+	gir: -90,                      // graus: -90 = posició de treball (vertical); 0 = presentació sense gir
+	                               // (si la imatge surt cap per avall, posa 90). Només múltiples de 90.
+	segonsPerDiapositiva: 20,      // temps que es veu cada cartell
+	lliscamentMs: 800,             // durada del lliscament cap a l'esquerra (0 = canvi sec)
+	minutsRecarrega: 30,           // la pàgina es recarrega sola (rellegeix slides.js)
+	qr: {
+		fitxer: 'font.svg',        // imatge del codi QR, a l'arrel del projecte ('' = sense QR)
+		divisor: 6,                // amplada = 100vh / divisor (1/6 de l'alçada de la pantalla del sistema)
+		marge: '2vmin',            // distància a la cantonada (superior dreta de la pantalla real)
+		fons: 'transparent'        // si el QR és fosc sobre transparent, posa 'white'
+	},
+	peu: {
+		tipusLletra: "'Roboto Condensed', sans-serif",
+		pes: 600,                  // 600 = SemiBold (si la lletra instal·lada no el té, el navegador usa 700)
+		mida: '40px',
+		pesData: 700,              // pes de la línia de la data ("Això és avui: 1/12/26")
+		midaData: '40px',          // mida de la línia de la data
+		color: 'rgb(175,225,85)',
+		fons: 'rgb(30,30,30)',
+		alcadaMinima: '30vmin'     // espai mínim reservat per al títol, sota el cartell
+	}
+};
+</script>
+<!-- ============================================================================== -->
+
+<script>
+// Aplica la configuració com a variables CSS i calcula el gir del contingut
+(function () {
+	const g = (((Math.round(CONFIG.gir / 90) * 90) % 360) + 360) % 360;
+	// [amplada, alçada, transformació, vertical, horitzontal] de l'escena.
+	// Les dues últimes indiquen on cau, dins l'escena girada, la cantonada superior dreta
+	// de la pantalla real (allà hi va el QR).
+	const geo = {
+		0:   ['100vw', '100vh', 'none', 'top', 'right'],
+		90:  ['100vh', '100vw', 'translateX(100vw) rotate(90deg)', 'top', 'left'],
+		180: ['100vw', '100vh', 'translate(100vw,100vh) rotate(180deg)', 'bottom', 'left'],
+		270: ['100vh', '100vw', 'translateY(100vh) rotate(-90deg)', 'bottom', 'right']
+	}[g];
+	const r = document.documentElement.style;
+	r.setProperty('--w', geo[0]);
+	r.setProperty('--h', geo[1]);
+	r.setProperty('--t', geo[2]);
+	r.setProperty('--fons', CONFIG.peu.fons);
+	r.setProperty('--color', CONFIG.peu.color);
+	r.setProperty('--lletra', CONFIG.peu.tipusLletra);
+	r.setProperty('--pes', CONFIG.peu.pes);
+	r.setProperty('--mida', CONFIG.peu.mida);
+	r.setProperty('--pes-data', CONFIG.peu.pesData);
+	r.setProperty('--mida-data', CONFIG.peu.midaData);
+	r.setProperty('--min-peu', CONFIG.peu.alcadaMinima);
+	r.setProperty('--lliscament', CONFIG.lliscamentMs + 'ms');
+	// QR: a la cantonada superior dreta de la pantalla real; amplada = 100vh / divisor
+	const mq = CONFIG.qr.marge;
+	const qw = 'calc(100vh / ' + CONFIG.qr.divisor + ')';
+	r.setProperty('--qr-w', qw);
+	r.setProperty('--qr-top', geo[3] === 'top' ? mq : 'auto');
+	r.setProperty('--qr-bottom', geo[3] === 'bottom' ? mq : 'auto');
+	r.setProperty('--qr-left', geo[4] === 'left' ? mq : 'auto');
+	r.setProperty('--qr-right', geo[4] === 'right' ? mq : 'auto');
+	r.setProperty('--qr-fons', CONFIG.qr.fons);
+	// si el QR cau sobre el peu, es reserva aquest espai perquè el text no quedi a sota
+	const reserva = 'calc(' + qw + ' + 2 * ' + mq + ')';
+	r.setProperty('--peu-esq', (geo[3] === 'bottom' && geo[4] === 'left') ? reserva : '4vmin');
+	r.setProperty('--peu-dre', (geo[3] === 'bottom' && geo[4] === 'right') ? reserva : '4vmin');
+})();
+</script>
+
+<style>
+html, body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	background: var(--fons);
+	cursor: none;
+}
+
+/* Escena: bloc girat que ocupa tota la pantalla */
+#escena {
+	position: fixed;
+	left: 0;
+	top: 0;
+	width: var(--w);
+	height: var(--h);
+	transform-origin: 0 0;
+	transform: var(--t);
+	overflow: hidden;
+	background: var(--fons);
+}
+
+/* Diapositiva: cartell a dalt + títol a sota. Lliscen dins l'escena (cap a l'esquerra) */
+.diap {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	background: var(--fons);
+	transition: transform var(--lliscament) ease;
+}
+
+/* Bloc 1: cartell, enganxat a dalt i a tot l'ample; si és massa alt, es redueix
+   per deixar sempre l'espai mínim al peu */
+.cartell {
+	flex: 0 1 auto;
+	min-height: 0;
+}
+.cartell img {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-height: calc(var(--h) - var(--min-peu));
+	object-fit: contain;
+	object-position: top center;
+}
+
+/* Bloc 2: títol, ocupa l'espai que queda */
+.peu {
+	flex: 1 1 var(--min-peu);
+	min-height: var(--min-peu);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: flex-start;
+	padding: 2vmin var(--peu-dre) 2vmin var(--peu-esq);
+	overflow: hidden;
+	font-family: var(--lletra);
+	font-weight: var(--pes);
+	font-size: var(--mida);
+	line-height: 1.3;
+	color: var(--color);
+	overflow-wrap: anywhere;
+}
+.quan {
+	font-weight: var(--pes-data);
+	font-size: var(--mida-data);
+	margin-bottom: 0.35em;
+}
+
+/* QR: fix a la cantonada superior dreta de la pantalla real (gira amb l'escena i no es mou amb les diapositives) */
+#qr {
+	position: absolute;
+	top: var(--qr-top);
+	bottom: var(--qr-bottom);
+	left: var(--qr-left);
+	right: var(--qr-right);
+	width: var(--qr-w);
+	aspect-ratio: 1 / 1;
+	object-fit: contain;
+	background: var(--qr-fons);
+	z-index: 10;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.diap { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<div id="escena"><img id="qr" alt=""></div>
+
+<script src="slides.js" charset="utf-8"></script>
+<script>
+(function () {
+	const escena = document.getElementById('escena');
+	let actual = null, i = -1, errors = 0, temps = null;
+
+	// Codi QR: si no hi ha fitxer o no es pot carregar, s'amaga
+	const qr = document.getElementById('qr');
+	if (CONFIG.qr.fitxer) {
+		qr.onerror = function () { qr.style.display = 'none'; };
+		qr.src = CONFIG.qr.fitxer;
+	} else {
+		qr.style.display = 'none';
+	}
+
+	// Recàrrega periòdica de la pàgina (rellegeix slides.js)
+	setTimeout(function () { location.reload(); }, CONFIG.minutsRecarrega * 60 * 1000);
+
+	// Separa el títol en "quan" (tot fins a la data inclosa, p. ex. "Això és avui: 1/12/26")
+	// i "què" (la resta). Sense data al títol: tot és "què".
+	function divideix(t) {
+		const m = t.match(/^(.*?\b\d{1,2}\/\d{1,2}\/(?:20)?\d{2})(?!\d)[\s:\u2013\u2014-]*([\s\S]*)$/);
+		if (!m || !m[2].trim()) return { quan: '', que: t };
+		return { quan: m[1].trim(), que: m[2].trim() };
+	}
+
+	// Crea una diapositiva (cartell + data + títol)
+	function crea(titol, src) {
+		const d = document.createElement('div');
+		d.className = 'diap';
+		const c = document.createElement('div');
+		c.className = 'cartell';
+		let img = null;
+		if (src) {
+			img = document.createElement('img');
+			img.alt = '';
+			img.src = src;
+			c.appendChild(img);
+		}
+		const p = document.createElement('div');
+		p.className = 'peu';
+		const t = divideix(titol);
+		if (t.quan) {
+			const q = document.createElement('div');
+			q.className = 'quan';
+			q.textContent = t.quan;
+			p.appendChild(q);
+		}
+		const r = document.createElement('div');
+		r.className = 'que';
+		r.textContent = t.que;
+		p.appendChild(r);
+		d.appendChild(c);
+		d.appendChild(p);
+		return { d: d, img: img };
+	}
+
+	// Mostra una diapositiva: la primera directament; les altres entren per la dreta
+	// mentre la vella surt per l'esquerra
+	function mostra(s, quanFet) {
+		const n = crea(s.title, s.img);
+		if (!actual) {
+			escena.appendChild(n.d);
+			actual = n.d;
+			quanFet();
+			return;
+		}
+		n.d.style.transform = 'translateX(100%)';
+		escena.appendChild(n.d);
+		const llest = (n.img && n.img.decode) ? n.img.decode().catch(function () {}) : Promise.resolve();
+		llest.then(function () {
+			void n.d.offsetWidth;                 // força el càlcul abans d'animar
+			const vell = actual;
+			actual = n.d;
+			n.d.style.transform = 'translateX(0)';
+			vell.style.transform = 'translateX(-100%)';
+			setTimeout(function () { vell.remove(); }, CONFIG.lliscamentMs + 100);
+			quanFet();
+		});
+	}
+
+	function programa() {
+		if (SLIDES.length < 2) return;           // un sol cartell: no cal rotar
+		clearTimeout(temps);
+		temps = setTimeout(seguent, CONFIG.segonsPerDiapositiva * 1000);
+	}
+
+	// Precarrega el cartell abans de mostrar-lo; si falla, salta al següent
+	function seguent() {
+		i = (i + 1) % SLIDES.length;
+		const s = SLIDES[i];
+		const pre = new Image();
+		pre.onload = function () { errors = 0; mostra(s, programa); };
+		pre.onerror = function () {
+			errors++;
+			if (errors < SLIDES.length) seguent(); else programa();
+		};
+		pre.src = s.img;
+	}
+
+	if (typeof SLIDES === 'undefined' || !SLIDES.length) {
+		const n = crea('Sense dades: cal executar update.sh', null);
+		escena.appendChild(n.d);
+		return;
+	}
+	seguent();
+})();
+</script>
+</body>
+</html>

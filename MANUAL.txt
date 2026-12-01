@@ -1,0 +1,83 @@
+AGENDA DIGITAL (slider-cartellera de La Cinètika) - MANUAL
+=================================================
+Mostra, en una pantalla vertical, els cartells dels esdeveniments de
+https://blogs.sindominio.net/lacinetika (últims 20 posts, només d'avui endavant).
+antiX x64, 2 GB de RAM. Només bash i JavaScript pur, sense servidor web.
+
+
+1. FITXERS
+-------------------------------------------------
+fetch.sh      Baixa títol, data (surt del títol, DD/MM/AA) i cartell (2a foto,
+              original) -> posts.tsv i img/
+slides.sh     posts.tsv -> slides.js (const SLIDES=[{img,title},...]) via fitxer
+              temporal; si falla, es manté l'antic
+update.sh     fetch.sh + slides.sh + neteja d'img/; escriu cron.log
+start.sh      Quiosc: espera el rellotge, executa update.sh i obre Firefox a
+              pantalla completa
+index.html    Pàgina: carrusel, data + títol, QR i bloc CONFIG
+font.svg      Imatge del codi QR
+install.sh    Instal·la programes, cron i arrencada automàtica
+uninstall.sh  Ho treu (no esborra el projecte)
+Generats (no van a git): img/ posts.tsv slides.js cron.log .tmp/ .lock
+
+
+2. INSTAL·LACIÓ EN UN ORDINADOR NOU (antiX amb Firefox)
+-------------------------------------------------
+    git clone <url> ~/agenda-digital
+    cd ~/agenda-digital
+    bash install.sh
+
+install.sh fa (es pot repetir):
+  - sudo apt install curl libxml2-utils cron xdotool fonts-roboto
+  - cron: update.sh cada hora, al minut 1 (a les 00:01 també: caduquen els
+    cartells del dia anterior)
+  - afegeix a ~/.desktop-session/startup la línia que llança start.sh
+    (amb una pausa de 60 s perquè acabi de carregar l'escriptori)
+  - primera actualització (resultat a cron.log)
+
+Després, tanca la sessió i torna-hi: ha d'aparèixer la cartellera.
+
+
+3. ÚS
+-------------------------------------------------
+    bash update.sh ; tail -20 cron.log     actualitzar ara i veure el resultat
+    bash start.sh                          provar el quiosc (Alt+F4 per tancar)
+    bash uninstall.sh                      treure cron i arrencada d'aquest PC
+
+start.sh:
+  - Firefox amb perfil propi (~/.agenda-firefox) i --new-instance: sense això,
+    --kiosk s'ignora si ja hi ha un Firefox obert.
+  - Espera (màx. 3 min) un rellotge amb any >= 2026 (pila CMOS) i fa update.sh.
+  - Esborra la sessió desada (no ofereix restaurar pestanyes) i porta el cursor
+    a (0,0) amb xdotool.
+
+
+4. CONFIGURACIÓ (bloc CONFIG a l'inici d'index.html)
+-------------------------------------------------
+  gir                    -90 = vertical (només gira el contingut, no el
+                         sistema); 0 = sense gir; 90 si la imatge surt cap
+                         per avall
+  segonsPerDiapositiva   20 (lliscament cap a l'esquerra: lliscamentMs)
+  minutsRecarrega        30
+  qr                     font.svg, cantonada superior dreta de la pantalla
+                         real, amplada = 100vh / divisor (6)
+  peu                    Roboto Condensed 600, 40px, rgb(175,225,85) sobre
+                         rgb(30,30,30), espai mínim del text
+
+
+5. REGLES DE DADES
+-------------------------------------------------
+  - Data = DD/MM/AA del títol. Els esdeveniments anteriors a avui es descarten.
+  - Sense data al títol: es mostra igualment, al final.
+  - Prefix "Això és avui: " / "Això és demà: " segons la data real (no s'afegeix
+    si el títol ja conté "Això").
+  - Ordre: per data; el mateix dia, l'ordre del web.
+  - Cartell: 2a imatge del post, sense el sufix -AMPLExALT (és l'original).
+
+
+6. SI EL WEB CANVIA
+-------------------------------------------------
+Selectors a dalt de fetch.sh: XP_LINKS='//h3/a' i XP_IMG='//article//img'.
+Comprovar la 2a imatge d'un post (han de sortir 2 línies src):
+
+    curl -s <URL del post> | xmllint --html --xpath '//article//img/@src' - 2>/dev/null

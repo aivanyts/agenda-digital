@@ -1,0 +1,8 @@
+img/
+posts.tsv
+slides.js
+cron.log
+cron.log.tmp
+.tmp/
+.lock
+.slides.js.tmp
