@@ -61,8 +61,10 @@ start.sh:
   minutsRecarrega        30
   qr                     font.svg, cantonada superior dreta de la pantalla
                          real, amplada = 100vh / divisor (6)
-  peu                    Roboto Condensed 600, 40px, rgb(175,225,85) sobre
-                         rgb(30,30,30), espai mínim del text
+  peu                    Roboto Condensed 600, text blanc sobre rgb(30,30,30).
+                         Mida fluida: la més gran que càpiga al peu, entre
+                         midaMin i midaMax (en vmin). La línia de la data no
+                         ocupa més d'1/5 de l'alçada del peu (fraccioData).
 
 
 5. REGLES DE DADES

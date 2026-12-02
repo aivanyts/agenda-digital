@@ -14,17 +14,18 @@ const CONFIG = {
 	minutsRecarrega: 30,           // la pàgina es recarrega sola (rellegeix slides.js)
 	qr: {
 		fitxer: 'font.svg',        // imatge del codi QR, a l'arrel del projecte ('' = sense QR)
-		divisor: 6,                // amplada = 100vh / divisor (1/6 de l'alçada de la pantalla del sistema)
+		divisor: 6,                // amplada = 100vh / divisor (1/6 de l'alçada de la pantalla del sistema = amplada física en vertical)
 		marge: '2vmin',            // distància a la cantonada (superior dreta de la pantalla real)
 		fons: 'transparent'        // si el QR és fosc sobre transparent, posa 'white'
 	},
 	peu: {
 		tipusLletra: "'Roboto Condensed', sans-serif",
-		pes: 600,                  // 600 = SemiBold (si la lletra instal·lada no el té, el navegador usa 700)
-		mida: '40px',
-		pesData: 700,              // pes de la línia de la data ("Això és avui: 1/12/26")
-		midaData: '40px',          // mida de la línia de la data
-		color: 'rgb(175,225,85)',
+		pes: 400,                  // 600 = SemiBold (si la lletra instal·lada no el té, el navegador usa 700)
+		midaMin: 2.5,              // mida mínima de la lletra, en vmin (1 vmin = 1% del costat curt de la pantalla)
+		midaMax: 8,                // mida màxima: la lletra creix fins que el text omple el peu
+		fraccioData: 0.2,          // la línia de la data no pot ocupar més d'aquesta fracció de l'alçada del peu
+		pesData: 400,              // pes de la línia de la data ("Això és avui: 1/12/26")
+		color: 'white',
 		fons: 'rgb(30,30,30)',
 		alcadaMinima: '30vmin'     // espai mínim reservat per al títol, sota el cartell
 	}
@@ -53,9 +54,7 @@ const CONFIG = {
 	r.setProperty('--color', CONFIG.peu.color);
 	r.setProperty('--lletra', CONFIG.peu.tipusLletra);
 	r.setProperty('--pes', CONFIG.peu.pes);
-	r.setProperty('--mida', CONFIG.peu.mida);
 	r.setProperty('--pes-data', CONFIG.peu.pesData);
-	r.setProperty('--mida-data', CONFIG.peu.midaData);
 	r.setProperty('--min-peu', CONFIG.peu.alcadaMinima);
 	r.setProperty('--lliscament', CONFIG.lliscamentMs + 'ms');
 	// QR: a la cantonada superior dreta de la pantalla real; amplada = 100vh / divisor
@@ -137,14 +136,12 @@ html, body {
 	overflow: hidden;
 	font-family: var(--lletra);
 	font-weight: var(--pes);
-	font-size: var(--mida);
 	line-height: 1.3;
 	color: var(--color);
 	overflow-wrap: anywhere;
 }
 .quan {
 	font-weight: var(--pes-data);
-	font-size: var(--mida-data);
 	margin-bottom: 0.35em;
 }
 
@@ -229,20 +226,70 @@ html, body {
 		return { d: d, img: img };
 	}
 
+	// Alçada que ocupen les línies de text del peu (amb els seus marges)
+	function alturaText(peu) {
+		let h = 0;
+		for (const e of peu.children) {
+			const c = getComputedStyle(e);
+			h += e.offsetHeight + parseFloat(c.marginTop) + parseFloat(c.marginBottom);
+		}
+		return h;
+	}
+
+	// Mida de lletra fluida: la més gran que càpiga al peu (entre midaMin i midaMax).
+	// La línia de la data (.quan) no pot ocupar més de fraccioData de l'alçada del peu.
+	function ajusta(d) {
+		const peu = d.querySelector('.peu');
+		const quan = peu.querySelector('.quan');
+		const cs = getComputedStyle(peu);
+		const aH = peu.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+		const u = Math.min(window.innerWidth, window.innerHeight) / 100;   // 1 vmin en px
+		const fMin = CONFIG.peu.midaMin * u, fMax = CONFIG.peu.midaMax * u;
+
+		// cerca binària de la mida més gran que compleix la condició
+		function maxim(cap) {
+			if (cap(fMax)) return fMax;
+			let lo = fMin, hi = fMax;
+			for (let k = 0; k < 12; k++) {
+				const m = (lo + hi) / 2;
+				if (cap(m)) lo = m; else hi = m;
+			}
+			return lo;
+		}
+
+		let qMax = fMax;
+		if (quan) {
+			qMax = maxim(function (f) {
+				quan.style.fontSize = f + 'px';
+				return quan.offsetHeight <= aH * CONFIG.peu.fraccioData;
+			});
+		}
+		const mida = maxim(function (f) {
+			peu.style.fontSize = f + 'px';
+			if (quan) quan.style.fontSize = Math.min(f, qMax) + 'px';
+			return alturaText(peu) <= aH;
+		});
+		peu.style.fontSize = mida + 'px';
+		if (quan) quan.style.fontSize = Math.min(mida, qMax) + 'px';
+	}
+
 	// Mostra una diapositiva: la primera directament; les altres entren per la dreta
-	// mentre la vella surt per l'esquerra
+	// mentre la vella surt per l'esquerra. La lletra s'ajusta quan el cartell ja té mida.
 	function mostra(s, quanFet) {
 		const n = crea(s.title, s.img);
-		if (!actual) {
-			escena.appendChild(n.d);
-			actual = n.d;
-			quanFet();
-			return;
-		}
-		n.d.style.transform = 'translateX(100%)';
+		const primera = !actual;
+		if (primera) n.d.style.visibility = 'hidden';
+		else n.d.style.transform = 'translateX(100%)';
 		escena.appendChild(n.d);
 		const llest = (n.img && n.img.decode) ? n.img.decode().catch(function () {}) : Promise.resolve();
 		llest.then(function () {
+			ajusta(n.d);
+			if (primera) {
+				n.d.style.visibility = '';
+				actual = n.d;
+				quanFet();
+				return;
+			}
 			void n.d.offsetWidth;                 // força el càlcul abans d'animar
 			const vell = actual;
 			actual = n.d;
@@ -275,6 +322,7 @@ html, body {
 	if (typeof SLIDES === 'undefined' || !SLIDES.length) {
 		const n = crea('Sense dades: cal executar update.sh', null);
 		escena.appendChild(n.d);
+		ajusta(n.d);
 		return;
 	}
 	seguent();
